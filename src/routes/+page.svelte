@@ -4,6 +4,46 @@
 	import { resolve } from '$app/paths';
 
 	const featured = projects.slice(0, 4);
+
+	import { onMount } from 'svelte';
+
+	onMount(() => {
+		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		let disposed = false;
+		let cleanup = () => {};
+		// Preview-only pinned ESM dependencies; no changes to the production lockfile.
+		const load = (url) => import(/* @vite-ignore */ url);
+		Promise.all([
+			load('https://esm.sh/gsap@3.13.0'),
+			load('https://esm.sh/gsap@3.13.0/ScrollTrigger'),
+			load('https://esm.sh/lenis@1.3.11')
+		]).then(([g, s, l]) => {
+			if (disposed) return;
+			const gsap = g.gsap;
+			const ScrollTrigger = s.ScrollTrigger;
+			gsap.registerPlugin(ScrollTrigger);
+			const lenis = new l.default({ autoRaf: false, smoothWheel: true, syncTouch: false });
+			const tick = (time) => lenis.raf(time * 1000);
+			lenis.on('scroll', ScrollTrigger.update);
+			gsap.ticker.add(tick);
+			const ctx = gsap.context(() => {
+				gsap.from('.hero .eyebrow, .hero h1, .hero .lead, .hero .cta-row, .hero .hero-links', {
+					y: 14, opacity: 0, duration: 0.55, stagger: 0.07, ease: 'power2.out', clearProps: 'all'
+				});
+				gsap.from('.hero .profile-card', { y: 12, opacity: 0, duration: 0.65, ease: 'power2.out', clearProps: 'all' });
+				document.querySelectorAll('#work .card, #electronics .electronics-card').forEach((card) => {
+					if (card.getBoundingClientRect().top < window.innerHeight) return;
+					gsap.from(card, {
+						y: 18, opacity: 0, duration: 0.5, ease: 'power2.out', clearProps: 'all',
+						scrollTrigger: { trigger: card, start: 'top 92%', once: true }
+					});
+				});
+			});
+			cleanup = () => { ctx.revert(); gsap.ticker.remove(tick); lenis.destroy(); };
+		}).catch(() => { /* Keep the static page usable if the preview CDN is unavailable. */ });
+		return () => { disposed = true; cleanup(); };
+	});
+
 </script>
 
 <svelte:head>
